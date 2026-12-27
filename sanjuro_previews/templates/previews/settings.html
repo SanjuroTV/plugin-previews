@@ -1,0 +1,80 @@
+{#- Seek previews → Settings (admins). Every size: one column of panels; the choice cards wrap (two or one a row). -#}
+{% extends "layout.html" %}
+{% from "_macros.html" import csrf, page_head, page_tabs, progress %}
+
+{% block title %}Seek previews{% endblock %}
+
+{% block main %}
+  <main class="library adm pl">
+    {{ page_head("Seek previews", "A small frame above the time when someone points at the player’s bar or drags it.") }}
+    {{ page_tabs([(url_for('previews.queue'), 'Queue', false), (url_for('previews.settings'), 'Settings', true)], 'Seek previews') }}
+    {% if not available %}
+      <p class="md-notice"><b>This server can’t make them:</b> ffmpeg isn’t installed. The container has it.</p>
+    {% elif not nightly %}
+      <p class="md-notice"><b>This server runs no background jobs</b> (<code>SANJURO_NIGHTLY</code> is off, as under <code>bin/dev</code>), so nothing is made by itself. <code>flask plugins run previews</code> takes one turn of the queue, in the hours <b>Background tasks</b> allows.</p>
+    {% endif %}
+
+    {#- It saves as it changes (`data-autosave`). #}
+    <form method="post" class="cap-settings" data-autosave>
+      {{ csrf() }}
+      <section class="adm-panel" aria-labelledby="frames-h">
+        <header><div>
+          <h2 id="frames-h">Frames</h2>
+          <p class="adm-sub">How wide they are, and how often one is taken. A frame is never wider than its video.</p>
+        </div></header>
+        <div class="cap-settings">
+          <div class="admin-choices" role="radiogroup" aria-labelledby="pv-width">
+            <b id="pv-width">Width</b>
+            <div class="us-cards">
+              {% for width, bytes in widths %}
+                <label class="us-pick"><b><input type="radio" name="width" value="{{ width }}"{% if width == config.width %} checked{% endif %}> {{ width }} px{% if width == defaults[0] %} · default{% endif %}</b><span>About {{ gigabytes(bytes) }} an hour</span></label>
+              {% endfor %}
+            </div>
+          </div>
+          <div class="admin-choices" role="radiogroup" aria-labelledby="pv-every">
+            <b id="pv-every">One frame every</b>
+            <div class="us-cards">
+              {% for every, bytes in everies %}
+                <label class="us-pick"><b><input type="radio" name="every" value="{{ every }}"{% if every == config.every %} checked{% endif %}> {{ every }} seconds{% if every == defaults[1] %} · default{% endif %}</b><span>About {{ gigabytes(bytes) }} an hour</span></label>
+              {% endfor %}
+            </div>
+          </div>
+        </div>
+        <p class="cap-muted">{% if hours >= 1 %}At {{ config.width }} px, one every {{ config.every }} seconds: about <b>{{ gigabytes(total) }}</b> for the {{ '{:,}'.format(hours | round | int) }} hours of video that have previews or are waiting for them. {% endif %}Changing either makes every video’s previews again, over the next nights; until a video’s new ones are made, its old ones show. Making them reads most of each video, a few minutes for an hour.</p>
+      </section>
+
+      <section class="adm-panel" aria-labelledby="space-h">
+        <header><div>
+          <h2 id="space-h">Space</h2>
+          <p class="adm-sub">Previews are kept in the server’s data folder{% if free is not none %}, which has {{ gigabytes(free) }} free{% endif %}. Uninstalling deletes them.</p>
+        </div></header>
+        <p>{{ gigabytes(config.used) if config.used else 'Nothing' }} so far{% if config.made_s >= 3600 %}, for {{ '{:,}'.format((config.made_s / 3600) | round | int) }} hours of video{% endif %}.{% if hours >= 1 and total %} About {{ gigabytes(total) }} once every video has them, at these settings.{% endif %}</p>
+        {% if hours >= 1 and total %}{{ progress(100 * config.used / total if config.used < total else 100) }}{% endif %}
+        <div class="cap-field">
+          <label for="pv-floor">Pause when free space falls under</label>
+          <select class="md-select" id="pv-floor" name="floor_gb" aria-describedby="pv-floor-d">
+            {% for gb in floors %}<option value="{{ gb }}"{% if gb == config.floor_gb %} selected{% endif %}>{{ gb }} GB</option>{% endfor %}
+          </select>
+          <p class="cap-muted" id="pv-floor-d">The queue waits, and says so here and on <b>Plugins › Manage</b>, until there’s room again.</p>
+        </div>
+      </section>
+
+      <section class="adm-panel" aria-labelledby="backups-h">
+        <header><div>
+          <h2 id="backups-h">Backups</h2>
+          <p class="adm-sub">Backups keep these settings, not the frames: they can be made again, and would make every backup gigabytes bigger. A restore replaces everything, frames included; they’re made again over the first nights after it.</p>
+        </div></header>
+      </section>
+
+      <section class="adm-panel" aria-labelledby="when-h">
+        <header><div>
+          <h2 id="when-h">When it runs</h2>
+          <p class="adm-sub">In the server’s nightly window, {{ window }}{% if config.idle %}, and during the day while nobody is watching{% endif %}, at low priority. Every video is queued once when it’s turned on; after that, new videos and what people watch keep the queue up to date.</p>
+        </div></header>
+        <p><a href="{{ url_for('admin.plugins_page') }}#schedule">Change it in Plugins › Manage</a></p>
+      </section>
+
+      <noscript><div class="admin-end"><button type="submit" class="md-btn primary">Save</button></div></noscript>
+    </form>
+  </main>
+{% endblock %}
